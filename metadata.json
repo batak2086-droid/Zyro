@@ -1,0 +1,8 @@
+{
+  "name": "ZYRO",
+  "description": "ZYRO — FEEL EVERY BEAT. Premium, minimal, dark music streaming experience powered by YouTube Music search, synchronized lyrics, local Hi-Res audio, Spotify playlist import, live radio, and real-time Listen Together rooms.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
