@@ -1,13 +1,15 @@
-export type TrackSource = 'youtube_music' | 'local' | 'radio';
+export type TrackSource = 'youtube_music' | 'open_audio' | 'local' | 'radio';
 
 export interface Track {
   id: string;
   videoId?: string;
+  audiusTrackId?: string;
   title: string;
   artist: string;
   artistId?: string;
   album?: string;
   albumId?: string;
+  genre?: string;
   durationSec: number;
   artwork: string;
   source: TrackSource;

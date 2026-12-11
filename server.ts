@@ -2,9 +2,17 @@ import 'dotenv/config';
 import crypto from 'node:crypto';
 import http from 'node:http';
 import path from 'node:path';
+import { Readable } from 'node:stream';
+import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
+import {
+  fetchFreeTrackAudioResponse,
+  getTrendingFreeMusic,
+  isValidFreeTrackId,
+  searchFreeMusic,
+} from './server/freeMusicService.ts';
 import { fetchLyrics } from './server/lyricsService.ts';
 import {
   SESSION_COOKIE_NAME,
@@ -597,6 +605,67 @@ app.get('/api/radio/stations', async (req, res) => {
 });
 
 // ============================================================
+// Free Offline Music Routes (Open-Licensed Indie / Audius)
+// ============================================================
+
+app.get('/api/free-music/trending', async (req, res) => {
+  const genre = typeof req.query['genre'] === 'string' ? req.query['genre'].trim() : undefined;
+  try {
+    const tracks = await getTrendingFreeMusic(genre, 24);
+    res.json({ tracks });
+  } catch (err) {
+    console.error('Free music trending error:', err);
+    res.status(502).json({ error: 'Unable to load free offline music catalog.', tracks: [] });
+  }
+});
+
+app.get('/api/free-music/search', async (req, res) => {
+  const q = typeof req.query['q'] === 'string' ? req.query['q'].trim() : '';
+  try {
+    const tracks = await searchFreeMusic(q, 24);
+    res.json({ tracks });
+  } catch (err) {
+    console.error('Free music search error:', err);
+    res.status(502).json({ error: 'Unable to search free offline music.', tracks: [] });
+  }
+});
+
+app.get('/api/free-music/stream/:trackId', async (req, res) => {
+  const trackId = String(req.params['trackId'] || '').trim();
+  if (!isValidFreeTrackId(trackId)) {
+    res.status(400).json({ error: 'Invalid track ID.' });
+    return;
+  }
+
+  try {
+    const rangeHeader = typeof req.headers.range === 'string' ? req.headers.range : undefined;
+    const upstream = await fetchFreeTrackAudioResponse(trackId, rangeHeader);
+
+    res.status(upstream.status);
+    res.setHeader('Content-Type', upstream.contentType);
+    if (upstream.contentLength) res.setHeader('Content-Length', upstream.contentLength);
+    if (upstream.contentRange) res.setHeader('Content-Range', upstream.contentRange);
+    if (upstream.acceptRanges) res.setHeader('Accept-Ranges', upstream.acceptRanges);
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+
+    const nodeStream = Readable.fromWeb(upstream.body as unknown as NodeWebReadableStream);
+    nodeStream.on('error', () => {
+      if (!res.headersSent) res.status(502).end();
+      else res.end();
+    });
+    res.on('close', () => {
+      nodeStream.destroy();
+    });
+    nodeStream.pipe(res);
+  } catch (err) {
+    console.error('Free music stream error:', err);
+    if (!res.headersSent) {
+      res.status(502).json({ error: 'Audio stream unavailable for this track.' });
+    }
+  }
+});
+
+// ============================================================
 // Listen Together Time Reference (WAVR NTP sync bootstrap)
 // ============================================================
 
@@ -615,7 +684,10 @@ async function startServer() {
 
   if (process.env['NODE_ENV'] !== 'production') {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: process.env['DISABLE_HMR'] === 'true' ? false : { server: httpServer },
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);

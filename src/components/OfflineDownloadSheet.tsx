@@ -126,8 +126,9 @@ export function OfflineDownloadSheet() {
         {!entry ? (
           <div className="space-y-4 py-2">
             <p className="text-xs text-zinc-400 leading-relaxed">
-              Save this track for offline use in ZYRO. Synced lyrics and artwork are stored
-              automatically; local/attached audio files are stored for full offline playback.
+              {downloadSheetTrack.source === 'open_audio'
+                ? 'Direct 1-click full MP3 audio + synced lyrics download — plays 100% offline without internet.'
+                : 'Save this track for offline use in ZYRO. Synced lyrics and artwork are stored automatically; local/attached audio files are stored for full offline playback.'}
             </p>
             <button
               type="button"

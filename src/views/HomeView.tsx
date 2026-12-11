@@ -1,6 +1,8 @@
 import {
+  Check,
   ChevronRight,
   Download,
+  Loader2,
   MessageSquareQuote,
   MoreVertical,
   Play,
@@ -28,13 +30,19 @@ export function HomeView() {
     isOnline,
     offlineDownloads,
     offlinePlayableTracks,
+    isDownloaded,
+    downloadingIds,
+    downloadTrack,
+    setDownloadSheetTrack,
     playAllOffline,
     openDownloadsView,
+    openFreeMusicView,
     navigate,
     recordRecentAlbum,
   } = useZyro();
 
   const [shelves, setShelves] = useState<HomeShelf[]>([]);
+  const [freeTracks, setFreeTracks] = useState<Track[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,10 +55,22 @@ export function HomeView() {
     setLoading(true);
     setError(null);
     try {
-      const { shelves: data } = await zyroApi.getHomeFeed();
-      setShelves(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load home feed.');
+      const [homeRes, freeRes] = await Promise.allSettled([
+        zyroApi.getHomeFeed(),
+        zyroApi.getFreeMusicTrending(),
+      ]);
+      if (homeRes.status === 'fulfilled') {
+        setShelves(homeRes.value.shelves);
+      } else {
+        setError(
+          homeRes.reason instanceof Error
+            ? homeRes.reason.message
+            : 'Unable to load home feed.',
+        );
+      }
+      if (freeRes.status === 'fulfilled') {
+        setFreeTracks(freeRes.value.tracks.slice(0, 6));
+      }
     } finally {
       setLoading(false);
     }
@@ -223,6 +243,88 @@ export function HomeView() {
                 })}
             </div>
           )}
+        </section>
+      )}
+
+      {/* Free Offline Music — 1-Click Direct MP3 + Lyrics Download */}
+      {isOnline && freeTracks.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold tracking-[0.14em] text-zinc-300 uppercase">
+                FREE OFFLINE DOWNLOADS
+              </h2>
+              <p className="text-xs text-zinc-500 mt-0.5">
+                Open-licensed tracks · Tap Download to save full MP3 &amp; lyrics offline
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={openFreeMusicView}
+              className="text-xs text-zinc-400 hover:text-white inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+            >
+              See all
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
+            {freeTracks.map((track, idx) => {
+              const active = currentTrack?.id === track.id;
+              const saved = isDownloaded(track.id);
+              const busy = Boolean(downloadingIds[track.id]);
+              return (
+                <div
+                  key={track.id}
+                  className={`flex items-center gap-3 p-2 rounded-2xl transition-colors ${
+                    active ? 'bg-white/[0.08]' : 'hover:bg-white/[0.05]'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => playQueue(freeTracks, idx, 'Free Offline Music')}
+                    className="flex items-center gap-3 min-w-0 flex-1 text-left"
+                  >
+                    <ArtworkImage
+                      src={track.artwork}
+                      alt={track.title}
+                      isPlaying={active && isPlaying}
+                      className="w-12 h-12 rounded-xl"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-white truncate">{track.title}</p>
+                      <p className="text-xs text-zinc-400 truncate mt-0.5 tabular-nums">
+                        {track.artist}
+                        {track.durationSec > 0 ? ` · ${formatTime(track.durationSec)}` : ''}
+                      </p>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      if (saved) setDownloadSheetTrack(track);
+                      else void downloadTrack(track);
+                    }}
+                    aria-label={saved ? 'Saved offline' : `Download ${track.title}`}
+                    title={saved ? 'Saved offline — plays without internet' : 'Download MP3 & lyrics offline'}
+                    className={`w-9 h-9 rounded-full flex items-center justify-center border shrink-0 transition-colors ${
+                      saved
+                        ? 'bg-white text-black border-white'
+                        : 'bg-white/10 text-white border-white/15 hover:bg-white hover:text-black'
+                    }`}
+                  >
+                    {busy ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : saved ? (
+                      <Check className="w-4 h-4" />
+                    ) : (
+                      <Download className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         </section>
       )}
 

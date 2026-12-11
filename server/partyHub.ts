@@ -116,9 +116,20 @@ function sanitizeCode(raw: unknown): string {
 }
 
 export function attachPartyWebSocketServer(httpServer: HttpServer): WebSocketServer {
-  const wss = new WebSocketServer({
-    server: httpServer,
-    path: '/ws/party',
+  const wss = new WebSocketServer({ noServer: true });
+
+  httpServer.on('upgrade', (req, socket, head) => {
+    let pathname = '';
+    try {
+      pathname = new URL(req.url || '/', 'http://localhost').pathname;
+    } catch {
+      return;
+    }
+    if (pathname !== '/ws/party') return;
+
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      wss.emit('connection', ws, req);
+    });
   });
 
   wss.on('connection', (ws) => {

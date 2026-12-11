@@ -1,4 +1,5 @@
 import type { Track } from '../types/music';
+import { resolveApiUrl } from './api';
 
 declare global {
   interface Window {
@@ -352,9 +353,15 @@ export class ZyroAudioEngine {
       }
     }
 
-    if (track.source === 'radio' && typeof navigator !== 'undefined' && !navigator.onLine) {
+    if (
+      (track.source === 'radio' || track.source === 'open_audio') &&
+      typeof navigator !== 'undefined' &&
+      !navigator.onLine
+    ) {
       this.callbacks.onError(
-        'Live radio requires internet. Open Library → Downloads to listen to your offline music.',
+        track.source === 'open_audio'
+          ? 'This track is not downloaded yet. Connect once and tap Download to listen without internet.'
+          : 'Live radio requires internet. Open Library → Downloads to listen to your offline music.',
       );
       return;
     }
@@ -375,10 +382,10 @@ export class ZyroAudioEngine {
       duration: track.durationSec || 0,
     });
 
-    this.audioEl.src = track.streamUrl;
+    this.audioEl.src = resolveApiUrl(track.streamUrl);
     this.audioEl.volume = this.muted ? 0 : this.volume;
 
-    if (startSeconds > 0 && track.source === 'local') {
+    if (startSeconds > 0 && (track.source === 'local' || track.source === 'open_audio')) {
       const applyStartSeek = () => {
         try {
           if (Number.isFinite(startSeconds) && startSeconds > 0) {
@@ -443,7 +450,7 @@ export class ZyroAudioEngine {
       }
       return;
     }
-    if (this.activeSource === 'local' && Number.isFinite(safe)) {
+    if ((this.activeSource === 'local' || this.activeSource === 'open_audio') && Number.isFinite(safe)) {
       this.audioEl.currentTime = safe;
     }
   }

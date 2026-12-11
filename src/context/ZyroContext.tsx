@@ -7,7 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { zyroApi } from '../lib/api';
+import { resolveApiUrl, zyroApi } from '../lib/api';
 import { ZyroAudioEngine } from '../lib/audioEngine';
 import { parseUserLyricsInput } from '../lib/format';
 import {
@@ -141,6 +141,9 @@ interface ZyroContextValue {
   requestedLibrarySection: string | null;
   clearRequestedLibrarySection: () => void;
   openDownloadsView: () => void;
+  requestedExploreSection: string | null;
+  clearRequestedExploreSection: () => void;
+  openFreeMusicView: () => void;
 
   // Playback state
   currentTrack: Track | null;
@@ -276,6 +279,7 @@ export function ZyroProvider({ children }: { children: React.ReactNode }) {
   const [offlineDownloads, setOfflineDownloads] = useState<OfflineDownloadEntry[]>([]);
   const [downloadingIds, setDownloadingIds] = useState<Record<string, boolean>>({});
   const [requestedLibrarySection, setRequestedLibrarySection] = useState<string | null>(null);
+  const [requestedExploreSection, setRequestedExploreSection] = useState<string | null>(null);
   const offlineDownloadsRef = useRef<OfflineDownloadEntry[]>([]);
   useEffect(() => {
     offlineDownloadsRef.current = offlineDownloads;
@@ -288,6 +292,15 @@ export function ZyroProvider({ children }: { children: React.ReactNode }) {
 
   const clearRequestedLibrarySection = useCallback(() => {
     setRequestedLibrarySection(null);
+  }, []);
+
+  const openFreeMusicView = useCallback(() => {
+    setRequestedExploreSection('Free Offline');
+    navigate({ kind: 'tab', tab: 'explore' });
+  }, [navigate]);
+
+  const clearRequestedExploreSection = useCallback(() => {
+    setRequestedExploreSection(null);
   }, []);
 
   // Toast
@@ -1231,8 +1244,22 @@ export function ZyroProvider({ children }: { children: React.ReactNode }) {
     }
 
     return new Promise((resolve, reject) => {
-      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${proto}//${window.location.host}/ws/party`);
+      const apiBase = (import.meta.env.VITE_API_BASE_URL || '').trim();
+      let wsUrl = '';
+      if (apiBase) {
+        try {
+          const parsed = new URL(apiBase);
+          const wsProto = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
+          wsUrl = `${wsProto}//${parsed.host}/ws/party`;
+        } catch {
+          // fallback to current host
+        }
+      }
+      if (!wsUrl) {
+        const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        wsUrl = `${proto}//${window.location.host}/ws/party`;
+      }
+      const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
 
       let pingInterval: number | null = null;
@@ -1419,7 +1446,7 @@ export function ZyroProvider({ children }: { children: React.ReactNode }) {
             .catch(() => ({ source: 'none' as const, synced: false, lines: [], plainText: '' }));
         }
 
-        // 2. Resolve owned audio blob if local or already attached
+        // 2. Resolve audio blob: local file -> already cached offline -> direct MP3 download for open_audio
         let audioBlob: Blob | undefined;
         let audioFileName: string | undefined;
         if (track.source === 'local') {
@@ -1436,6 +1463,22 @@ export function ZyroProvider({ children }: { children: React.ReactNode }) {
             audioFileName = existingOfflineAudio.fileName;
           }
         }
+        if (!audioBlob && (track.source === 'open_audio' || track.audiusTrackId)) {
+          const streamPath =
+            track.audiusTrackId
+              ? `/api/free-music/stream/${encodeURIComponent(track.audiusTrackId)}`
+              : track.streamUrl || '';
+          if (streamPath && navigator.onLine) {
+            const resp = await fetch(resolveApiUrl(streamPath));
+            if (resp.ok) {
+              const fetchedBlob = await resp.blob();
+              if (fetchedBlob.size > 0) {
+                audioBlob = fetchedBlob;
+                audioFileName = `${track.artist} - ${track.title}.mp3`;
+              }
+            }
+          }
+        }
 
         const saved = await saveTrackOffline({
           track,
@@ -1445,6 +1488,10 @@ export function ZyroProvider({ children }: { children: React.ReactNode }) {
         });
 
         setOfflineDownloads((prev) => [saved, ...prev.filter((d) => d.id !== saved.id)]);
+        // If user just downloaded the currently playing open_audio track, switch smoothly to its offline version
+        if (saved.hasOfflineAudio && currentTrackRef.current?.id === saved.id) {
+          setCurrentTrack(saved.track);
+        }
 
         const hasLyrics = saved.lyrics.lines.length > 0;
         if (saved.hasOfflineAudio && hasLyrics) {
@@ -1574,6 +1621,9 @@ export function ZyroProvider({ children }: { children: React.ReactNode }) {
     requestedLibrarySection,
     clearRequestedLibrarySection,
     openDownloadsView,
+    requestedExploreSection,
+    clearRequestedExploreSection,
+    openFreeMusicView,
 
     currentTrack,
     isPlaying,

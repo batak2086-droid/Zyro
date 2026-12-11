@@ -5,6 +5,7 @@ import { OfflineDownloadSheet } from './components/OfflineDownloadSheet';
 import { QueueOverlay } from './components/QueueOverlay';
 import { TrackMenuSheet } from './components/TrackMenuSheet';
 import { ZyroProvider, useZyro } from './context/ZyroContext';
+import { useCapacitorNative } from './hooks/useCapacitorNative';
 import { AlbumDetailView } from './views/AlbumDetailView';
 import { ArtistDetailView } from './views/ArtistDetailView';
 import { ExploreView } from './views/ExploreView';
@@ -17,6 +18,7 @@ import { SearchView } from './views/SearchView';
 import { ReplayView, SpotifyConnectView } from './views/SpotifyAndReplayViews';
 
 function ZyroShell() {
+  useCapacitorNative();
   const { route, currentTrack, toast } = useZyro();
 
   const renderContent = () => {

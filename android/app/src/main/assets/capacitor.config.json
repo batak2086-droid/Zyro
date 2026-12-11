@@ -1,0 +1,32 @@
+{
+	"appId": "com.zyro.music",
+	"appName": "ZYRO",
+	"webDir": "dist",
+	"backgroundColor": "#000000",
+	"server": {
+		"androidScheme": "https"
+	},
+	"android": {
+		"backgroundColor": "#000000",
+		"allowMixedContent": false,
+		"captureInput": true,
+		"webContentsDebuggingEnabled": false
+	},
+	"plugins": {
+		"StatusBar": {
+			"overlaysWebView": false,
+			"style": "DARK",
+			"backgroundColor": "#000000"
+		},
+		"SplashScreen": {
+			"launchShowDuration": 1100,
+			"launchAutoHide": true,
+			"backgroundColor": "#000000",
+			"androidSplashResourceName": "splash",
+			"androidScaleType": "CENTER_INSIDE",
+			"showSpinner": false,
+			"splashFullScreen": true,
+			"splashImmersive": false
+		}
+	}
+}

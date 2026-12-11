@@ -1,5 +1,5 @@
-import { Loader2, MoreVertical, Play, RefreshCw } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Check, Download, Loader2, MoreVertical, Play, RefreshCw, Search } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import { ArtworkImage } from '../components/ArtworkImage';
 import { useZyro } from '../context/ZyroContext';
 import { zyroApi } from '../lib/api';
@@ -8,6 +8,7 @@ import type { HomeShelf, SearchResults, Track } from '../types/music';
 
 const EXPLORE_GENRES = [
   'All',
+  'Free Offline',
   'Pop',
   'Hip-Hop',
   'R&B',
@@ -19,12 +20,20 @@ const EXPLORE_GENRES = [
   'Classical',
 ];
 
+const FREE_OFFLINE_GENRES = ['All', 'Electronic', 'Hip-Hop/Rap', 'Pop', 'R&B/Soul', 'Ambient', 'Lo-Fi', 'House', 'Rock'];
+
 export function ExploreView() {
   const {
     currentTrack,
     isPlaying,
     playQueue,
     setMenuTrack,
+    isDownloaded,
+    downloadingIds,
+    downloadTrack,
+    setDownloadSheetTrack,
+    requestedExploreSection,
+    clearRequestedExploreSection,
     navigate,
     recordRecentAlbum,
   } = useZyro();
@@ -36,6 +45,11 @@ export function ExploreView() {
   const [selectedGenre, setSelectedGenre] = useState('All');
   const [genreResults, setGenreResults] = useState<SearchResults | null>(null);
   const [genreLoading, setGenreLoading] = useState(false);
+
+  const [freeTracks, setFreeTracks] = useState<Track[]>([]);
+  const [freeGenre, setFreeGenre] = useState('All');
+  const [freeQuery, setFreeQuery] = useState('');
+  const [freeLoading, setFreeLoading] = useState(false);
 
   const loadExplore = async () => {
     setLoading(true);
@@ -50,14 +64,40 @@ export function ExploreView() {
     }
   };
 
+  const loadFreeOfflineMusic = useCallback(async (genre = 'All', query = '') => {
+    setFreeLoading(true);
+    try {
+      const { tracks } = query.trim()
+        ? await zyroApi.searchFreeMusic(query.trim())
+        : await zyroApi.getFreeMusicTrending(genre);
+      setFreeTracks(tracks);
+    } catch {
+      setFreeTracks([]);
+    } finally {
+      setFreeLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     loadExplore();
   }, []);
+
+  useEffect(() => {
+    if (requestedExploreSection === 'Free Offline') {
+      setSelectedGenre('Free Offline');
+      clearRequestedExploreSection();
+      void loadFreeOfflineMusic('All', '');
+    }
+  }, [requestedExploreSection, clearRequestedExploreSection, loadFreeOfflineMusic]);
 
   const handleSelectGenre = async (genre: string) => {
     setSelectedGenre(genre);
     if (genre === 'All') {
       setGenreResults(null);
+      return;
+    }
+    if (genre === 'Free Offline') {
+      void loadFreeOfflineMusic(freeGenre, freeQuery);
       return;
     }
     setGenreLoading(true);
@@ -111,8 +151,162 @@ export function ExploreView() {
         })}
       </div>
 
-      {/* Genre-Specific Live Results */}
-      {selectedGenre !== 'All' ? (
+      {/* Free Offline Music Section (1-Click Full MP3 + Synced Lyrics Offline Download) */}
+      {selectedGenre === 'Free Offline' ? (
+        <div className="space-y-5">
+          <div className="rounded-3xl zyro-card p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-white">Free Offline Music</h2>
+                <p className="text-xs text-zinc-400 mt-0.5">
+                  Open-licensed indie tracks — tap Download on any song to save full MP3 audio &amp;
+                  lyrics for playback without internet.
+                </p>
+              </div>
+              {freeTracks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => playQueue(freeTracks, 0, 'Free Offline Music')}
+                  className="h-9 px-4 rounded-full bg-white text-black hover:bg-zinc-200 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                >
+                  <Play className="w-3.5 h-3.5 fill-black" />
+                  Play All
+                </button>
+              )}
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void loadFreeOfflineMusic(freeGenre, freeQuery);
+              }}
+              className="flex items-center gap-2"
+            >
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={freeQuery}
+                  onChange={(e) => setFreeQuery(e.target.value)}
+                  placeholder="Search free offline-downloadable indie songs..."
+                  className="w-full h-10 bg-zinc-900/90 border border-white/[0.08] rounded-xl pl-10 pr-3 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-white/25"
+                />
+              </div>
+              <button
+                type="submit"
+                className="h-10 px-4 rounded-xl bg-white text-black text-xs font-semibold hover:bg-zinc-200 transition-colors shrink-0"
+              >
+                Search
+              </button>
+            </form>
+
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {FREE_OFFLINE_GENRES.map((g) => {
+                const active = freeGenre === g && !freeQuery.trim();
+                return (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => {
+                      setFreeGenre(g);
+                      setFreeQuery('');
+                      void loadFreeOfflineMusic(g, '');
+                    }}
+                    className={`px-3 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                      active
+                        ? 'bg-white text-black'
+                        : 'bg-zinc-900 text-zinc-400 hover:text-white border border-white/[0.06]'
+                    }`}
+                  >
+                    {g}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {freeLoading ? (
+            <div className="py-16 flex flex-col items-center gap-3 text-zinc-400">
+              <Loader2 className="w-6 h-6 animate-spin text-white" />
+              <p className="text-xs">Loading free offline-downloadable tracks...</p>
+            </div>
+          ) : freeTracks.length === 0 ? (
+            <div className="rounded-3xl zyro-card p-8 text-center space-y-2">
+              <p className="text-sm text-zinc-200 font-medium">No free tracks found</p>
+              <p className="text-xs text-zinc-500">Try another keyword or genre filter above.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
+              {freeTracks.map((track, idx) => {
+                const active = currentTrack?.id === track.id;
+                const saved = isDownloaded(track.id);
+                const busy = Boolean(downloadingIds[track.id]);
+                return (
+                  <div
+                    key={track.id}
+                    className={`flex items-center gap-3 p-2.5 rounded-2xl transition-colors ${
+                      active ? 'bg-white/[0.08]' : 'hover:bg-white/[0.05]'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => playQueue(freeTracks, idx, 'Free Offline Music')}
+                      className="flex items-center gap-3 min-w-0 flex-1 text-left"
+                    >
+                      <ArtworkImage
+                        src={track.artwork}
+                        alt={track.title}
+                        isPlaying={active && isPlaying}
+                        className="w-12 h-12 rounded-xl"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-white truncate">{track.title}</p>
+                        <p className="text-xs text-zinc-400 truncate mt-0.5 tabular-nums">
+                          {track.artist}
+                          {track.durationSec > 0 ? ` · ${formatTime(track.durationSec)}` : ''}
+                        </p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        if (saved) setDownloadSheetTrack(track);
+                        else void downloadTrack(track);
+                      }}
+                      aria-label={saved ? 'Saved offline' : `Download ${track.title} offline`}
+                      title={saved ? 'Saved offline — tap to manage' : 'Download full audio & lyrics offline'}
+                      className={`w-9 h-9 rounded-full flex items-center justify-center border shrink-0 transition-colors ${
+                        saved
+                          ? 'bg-white text-black border-white'
+                          : 'bg-white/10 text-white border-white/15 hover:bg-white hover:text-black'
+                      }`}
+                    >
+                      {busy ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : saved ? (
+                        <Check className="w-4 h-4" />
+                      ) : (
+                        <Download className="w-4 h-4" />
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setMenuTrack(track)}
+                      aria-label="Track options"
+                      className="w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center text-zinc-400 shrink-0"
+                    >
+                      <MoreVertical className="w-4 h-4" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : selectedGenre !== 'All' ? (
         genreLoading ? (
           <div className="py-16 flex flex-col items-center gap-3 text-zinc-400">
             <Loader2 className="w-6 h-6 animate-spin text-white" />

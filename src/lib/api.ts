@@ -11,9 +11,17 @@ import type {
   Track,
 } from '../types/music';
 
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+
+export function resolveApiUrl(path: string): string {
+  if (!path) return path;
+  if (/^https?:\/\//i.test(path) || path.startsWith('blob:')) return path;
+  return `${API_BASE}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const resp = await fetch(url, {
-    credentials: 'include',
+  const resp = await fetch(resolveApiUrl(url), {
+    credentials: API_BASE ? 'omit' : 'include',
     ...init,
   });
   const data = await resp.json().catch(() => ({}));
@@ -68,6 +76,16 @@ export const zyroApi = {
     if (params?.q) qs.set('q', params.q);
     return fetchJson<{ stations: RadioStation[] }>(`/api/radio/stations?${qs.toString()}`);
   },
+
+  getFreeMusicTrending: (genre?: string) => {
+    const qs = new URLSearchParams();
+    if (genre && genre !== 'All') qs.set('genre', genre);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return fetchJson<{ tracks: Track[] }>(`/api/free-music/trending${suffix}`);
+  },
+
+  searchFreeMusic: (q: string) =>
+    fetchJson<{ tracks: Track[] }>(`/api/free-music/search?q=${encodeURIComponent(q)}`),
 
   getSpotifyStatus: () =>
     fetchJson<{
